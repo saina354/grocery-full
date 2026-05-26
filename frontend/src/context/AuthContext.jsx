@@ -11,13 +11,28 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const token = localStorage.getItem('token');
     const saved = localStorage.getItem('user');
-    if (token && saved) {
-      setUser(JSON.parse(saved));
-      // Optionally verify with server
-      API.get('/auth/me')
-        .then((res) => { setUser(res.data); localStorage.setItem('user', JSON.stringify(res.data)); })
-        .catch(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null); })
-        .finally(() => setLoading(false));
+
+    // ✅ "undefined" string check add kiya
+    if (token && saved && saved !== 'undefined' && saved !== 'null') {
+      try {
+        setUser(JSON.parse(saved));
+        API.get('/auth/me')
+          .then((res) => {
+            setUser(res.data);
+            localStorage.setItem('user', JSON.stringify(res.data));
+          })
+          .catch(() => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            setUser(null);
+          })
+          .finally(() => setLoading(false));
+      } catch {
+        // ✅ Corrupt localStorage clear karo
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setLoading(false);
+      }
     } else {
       setLoading(false);
     }
@@ -31,12 +46,17 @@ export function AuthProvider({ children }) {
     return res.data.user;
   };
 
+  // ✅ Register sirf OTP bhejta hai — localStorage touch nahi karta
   const register = async (name, email, password, phone) => {
     const res = await API.post('/auth/register', { name, email, password, phone });
-    localStorage.setItem('token', res.data.token);
-    localStorage.setItem('user',  JSON.stringify(res.data.user));
-    setUser(res.data.user);
-    return res.data.user;
+    return res.data;
+  };
+
+  // ✅ OTP verify hone ke baad user login hoga
+  const loginWithData = (userData, token) => {
+    localStorage.setItem('token', token);
+    localStorage.setItem('user',  JSON.stringify(userData));
+    setUser(userData);
   };
 
   const logout = () => {
@@ -58,7 +78,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile, changePassword }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithData, register, logout, updateProfile, changePassword }}>
       {children}
     </AuthContext.Provider>
   );
